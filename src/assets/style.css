@@ -452,6 +452,8 @@ html { scroll-behavior: smooth; }
 .cf textarea { resize: vertical; min-height: 180px; line-height: 1.7; }
 .cf input:focus, .cf textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(18, 133, 113, 0.15); }
 .cf-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.cf-human { min-height: 65px; }
+.cf-human[hidden] { display: none; }
 .cf-agree { background: var(--ground); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; font-size: 14px; }
 .cf-agree p { margin: 0 0 10px; color: var(--muted); line-height: 1.7; }
 .cf-agree p b { color: var(--ink); }

@@ -51,6 +51,9 @@ permalink: /contact/
         <label class="cf-check"><input type="checkbox" name="agree" value="yes" required> 위 내용에 동의합니다. <em>필수</em></label>
       </div>
 
+      <!-- 자동 등록 방지(Cloudflare Turnstile): 설정되어 있을 때만 나타납니다 -->
+      <div class="cf-human" id="cf-human" hidden></div>
+
       <p class="cf-msg" id="cf-msg" role="status" aria-live="polite"></p>
       <button type="submit" class="btn cf-send">전송</button>
     </form>
@@ -68,7 +71,23 @@ permalink: /contact/
   var f = document.getElementById("contact-form");
   var msg = document.getElementById("cf-msg");
   var btn = f.querySelector(".cf-send");
+  var human = document.getElementById("cf-human");
+  var widget = null;      // Turnstile 위젯 번호 (설정 안 되어 있으면 null)
   f.t.value = String(Date.now());
+
+  // 자동 등록 방지 위젯 불러오기
+  fetch("/api/contact-config").then(function (r) { return r.json(); }).then(function (cfg) {
+    if (!cfg || !cfg.turnstileSiteKey) return;
+    window.onTurnstileLoad = function () {
+      human.hidden = false;
+      widget = turnstile.render(human, { sitekey: cfg.turnstileSiteKey, language: "ko", theme: "light" });
+    };
+    var s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad";
+    s.async = true; s.defer = true;
+    document.head.appendChild(s);
+  }).catch(function () {});
+
   function say(text, ok) { msg.textContent = text; msg.className = "cf-msg " + (ok ? "ok" : "err"); }
   f.addEventListener("submit", async function (e) {
     e.preventDefault();
@@ -78,9 +97,12 @@ permalink: /contact/
     }
     if (!f.email.checkValidity()) { say("이메일 주소를 다시 확인해 주세요."); f.email.focus(); return; }
     if (!f.agree.checked) { say("개인정보 수집·이용에 동의해 주세요."); f.agree.focus(); return; }
+    if (widget !== null && !turnstile.getResponse(widget)) { say("'사람인지 확인'을 완료해 주세요."); return; }
     btn.disabled = true; btn.textContent = "보내는 중…"; say("");
     try {
-      var res = await fetch(f.action, { method: "POST", body: new FormData(f) });
+      var body = new FormData(f);
+      if (widget !== null) body.set("cf-turnstile-response", turnstile.getResponse(widget));
+      var res = await fetch(f.action, { method: "POST", body: body });
       var data = await res.json().catch(function () { return {}; });
       if (res.ok && data.ok) {
         f.reset(); f.t.value = String(Date.now());
@@ -91,6 +113,7 @@ permalink: /contact/
     } catch (err) {
       say("인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
     }
+    if (widget !== null) turnstile.reset(widget); // 확인 표시는 한 번만 쓸 수 있어 새로 받습니다
     btn.disabled = false; btn.textContent = "전송";
   });
 })();
