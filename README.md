@@ -36,3 +36,5 @@ npm run build  # _site 폴더에 결과물
 - 문의하기 양식: `worker/index.js` 가 `/api/contact` 를 받아 Cloudflare Email Routing 으로 메일 전송
   - 받는 주소: Cloudflare 대시보드 > gonggan-homepage > Settings > Variables 의 `CONTACT_TO` (쉼표로 여러 개)
   - 받는 주소는 Email Routing > Destination addresses 에서 인증되어 있어야 합니다.
+  - 스팸 방지: 숨은 칸(봇만 채움), 화면을 연 뒤 5초 안 전송 차단, Cloudflare Turnstile(사람인지 확인)
+    - Turnstile 은 대시보드 변수 `TURNSTILE_SITE_KEY`(Text), `TURNSTILE_SECRET`(Secret) 두 개를 넣으면 켜집니다. 비어 있으면 확인 칸 없이 동작합니다.

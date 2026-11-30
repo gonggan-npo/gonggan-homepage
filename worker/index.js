@@ -5,6 +5,10 @@
 // Cloudflare 대시보드에서 넣는 값 (gonggan-homepage > Settings > Variables and Secrets)
 //   CONTACT_TO   : 문의를 받을 주소. 여러 개면 쉼표로 구분 (Text)
 //   CONTACT_FROM : 보내는 주소 (생략하면 noreply@gonggan.org)
+//   TURNSTILE_SITE_KEY : 자동 등록 방지(Cloudflare Turnstile) 사이트 키 (Text)
+//   TURNSTILE_SECRET   : Turnstile 비밀 키 (Secret)
+//   두 값을 넣으면 문의 양식에 "사람인지 확인" 칸이 나타나고, 확인을 통과한 문의만 전송됩니다.
+//   두 값이 비어 있으면 확인 절차 없이 예전처럼 동작합니다.
 // 받는 주소는 Cloudflare Email Routing > Destination addresses 에서 인증을 마쳐야 합니다.
 
 import { EmailMessage } from "cloudflare:email";
@@ -15,6 +19,11 @@ const ALLOWED_ORIGINS = ["https://gonggan.org", "https://www.gonggan.org"];
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/contact-config") {
+      // 문의 화면이 Turnstile 사이트 키(공개 값)를 받아 가는 곳
+      const siteKey = env.TURNSTILE_SECRET ? String(env.TURNSTILE_SITE_KEY || "") : "";
+      return json({ turnstileSiteKey: siteKey });
+    }
     if (url.pathname === "/api/contact") {
       if (request.method !== "POST") return json({ ok: false, error: "잘못된 요청입니다." }, 405);
       try {
@@ -42,11 +51,21 @@ async function handleContact(request, env) {
     email: get("email"), message: get("message"),
   };
 
-  // 스팸 방지: 사람에게는 보이지 않는 칸이 채워졌거나, 화면을 연 지 3초 안에 보낸 경우
+  // 스팸 방지 1: 사람에게는 보이지 않는 칸이 채워졌거나,
+  // 문의 화면을 거치지 않고 보냈거나(시각 값 없음), 화면을 연 지 5초 안에 보낸 경우
   const trap = get("website");
   const openedAt = Number(get("t")) || 0;
-  if (trap || (openedAt && Date.now() - openedAt < 3000)) {
+  if (trap || !openedAt || Date.now() - openedAt < 5000) {
+    console.log("contact dropped", { trap: !!trap, openedAt: !!openedAt });
     return json({ ok: true }); // 봇에게는 성공한 것처럼 응답
+  }
+
+  // 스팸 방지 2: Cloudflare Turnstile "사람인지 확인" 검증
+  if (env.TURNSTILE_SECRET) {
+    const token = get("cf-turnstile-response");
+    if (!token) return json({ ok: false, error: "'사람인지 확인'을 완료해 주세요." }, 400);
+    const passed = await verifyTurnstile(token, env.TURNSTILE_SECRET, request.headers.get("cf-connecting-ip"));
+    if (!passed) return json({ ok: false, error: "사람인지 확인에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요." }, 403);
   }
 
   if (get("agree") !== "yes") return json({ ok: false, error: "개인정보 수집·이용에 동의해 주세요." }, 400);
@@ -93,6 +112,22 @@ async function handleContact(request, env) {
     return json({ ok: false, error: "전송하지 못했습니다. 잠시 뒤 다시 시도하시거나 이메일로 보내 주세요." }, 502);
   }
   return json({ ok: true });
+}
+
+async function verifyTurnstile(token, secret, ip) {
+  const body = new FormData();
+  body.append("secret", secret);
+  body.append("response", token);
+  if (ip) body.append("remoteip", ip);
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
+    const out = await res.json();
+    if (!out.success) console.log("turnstile failed", out["error-codes"]);
+    return !!out.success;
+  } catch (e) {
+    console.log("turnstile error", String(e));
+    return false;
+  }
 }
 
 // ---------- 메일 본문 만들기 (UTF-8, 한글 제목·이름 인코딩) ----------
