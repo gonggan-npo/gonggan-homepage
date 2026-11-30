@@ -15,5 +15,10 @@
   ],
   "send_email": [{ "name": "MAIL" }],
   "keep_vars": true,
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // PR 미리보기(main 이 아닌 브랜치) 배포 설정.
+  // 미리보기에서는 문의 메일을 실제로 보내지 않도록 MAIL 연결을 넣지 않습니다.
+  "previews": {
+    "observability": { "enabled": true }
+  }
 }
